@@ -1,0 +1,30 @@
+{
+  "name": "google-3d-explorer",
+  "version": "1.0.0",
+  "description": "Drone-like flight controls for Google Maps 3D tiles with interactive markers",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^5.4.19"
+  },
+  "license": "MIT",
+  "author": "Steve Bransford",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YOUR_USERNAME/google-3d-explorer"
+  },
+  "keywords": [
+    "google-maps",
+    "3d-tiles",
+    "flight-controls",
+    "wasd",
+    "drone",
+    "aerial",
+    "webgl"
+  ]
+}

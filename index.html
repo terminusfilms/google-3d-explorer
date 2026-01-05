@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>3D Map Explorer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Hide Google Maps controls except compass */
+        #map .gm-fullscreen-control,
+        #map [class*="gm-style-cc"],
+        #map button[aria-label="Toggle fullscreen view"],
+        #map button[aria-label="Zoom in"],
+        #map button[aria-label="Zoom out"],
+        #map button[aria-label="Tilt the map"],
+        #map button[aria-label="Rotate the map 90 degrees"],
+        #map [class*="gm-bundled-control"] > div:not(:first-child) {
+            display: none !important;
+            visibility: hidden !important;
+        }
+
+        /* Prevent interactions during animations */
+        #map.animating {
+            pointer-events: none;
+        }
+
+        #info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            max-width: 300px;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+
+        #info-panel h1 {
+            font-size: 1.3rem;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        #info-panel p {
+            font-size: 0.85rem;
+            opacity: 0.85;
+            line-height: 1.5;
+        }
+
+        /* Top right controls */
+        #top-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 1000;
+        }
+
+        .control-button {
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border: none;
+            padding: 12px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        .control-button:hover {
+            background: rgba(0, 0, 0, 0.9);
+            transform: scale(1.02);
+        }
+
+        .control-button:active {
+            transform: scale(0.98);
+        }
+
+        .control-button.active {
+            background: rgba(74, 158, 255, 0.9);
+        }
+
+        .control-button svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        /* Location popup */
+        #location-popup {
+            position: absolute;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 20px 32px;
+            border-radius: 12px;
+            z-index: 1000;
+            display: none;
+            text-align: center;
+            backdrop-filter: blur(10px);
+            min-width: 280px;
+        }
+
+        #location-popup h2 {
+            font-size: 1.2rem;
+            margin-bottom: 6px;
+            font-weight: 600;
+        }
+
+        #location-popup .description {
+            font-size: 0.85rem;
+            opacity: 0.75;
+            margin-bottom: 16px;
+        }
+
+        #location-popup .nav-hint {
+            font-size: 0.75rem;
+            opacity: 0.5;
+            margin-bottom: 12px;
+        }
+
+        #location-popup button {
+            background: #4a9eff;
+            color: white;
+            border: none;
+            padding: 12px 32px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            font-weight: 500;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        #location-popup button:hover:not(:disabled) {
+            background: #3a8eef;
+            transform: scale(1.02);
+        }
+
+        #location-popup button:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+
+        #location-popup button:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+
+        /* Loading indicator */
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 1.1rem;
+            z-index: 999;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 20px 40px;
+            border-radius: 8px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Location nav strip */
+        #location-nav {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px 16px;
+            border-radius: 12px;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+
+        .nav-arrow {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        .nav-arrow:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .nav-arrow svg {
+            width: 18px;
+            height: 18px;
+        }
+
+        #current-location {
+            color: white;
+            font-size: 0.95rem;
+            font-weight: 500;
+            padding: 0 16px;
+            min-width: 140px;
+            text-align: center;
+            cursor: pointer;
+        }
+
+        #current-location:hover {
+            text-decoration: underline;
+        }
+
+        /* Speed control under joystick */
+        #speed-control {
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.7rem;
+            margin-top: 10px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .speed-label {
+            opacity: 0.7;
+        }
+
+        #speed-slider {
+            width: 60px;
+            cursor: pointer;
+        }
+
+        #hud-speed {
+            font-weight: 600;
+            min-width: 20px;
+        }
+
+        /* Flight controls help */
+        #flight-help {
+            position: absolute;
+            bottom: 80px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 14px 18px;
+            border-radius: 10px;
+            font-size: 0.75rem;
+            z-index: 1000;
+            display: none;
+            backdrop-filter: blur(10px);
+        }
+
+        #flight-help.visible {
+            display: block;
+        }
+
+        #flight-help h3 {
+            font-size: 0.85rem;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .key-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+            gap: 10px;
+        }
+
+        .key {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-family: 'SF Mono', 'Monaco', monospace;
+            font-size: 0.7rem;
+            min-width: 28px;
+            text-align: center;
+        }
+
+        .key-desc {
+            opacity: 0.8;
+        }
+
+        /* Virtual joystick */
+        #joystick-container {
+            position: absolute;
+            bottom: 100px;
+            right: 5px;
+            z-index: 1001;
+            display: none;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+
+        #joystick-container.visible {
+            display: flex;
+        }
+
+        #joystick-base {
+            width: 84px;
+            height: 84px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            position: relative;
+            touch-action: none;
+        }
+
+        #joystick-stick {
+            width: 35px;
+            height: 35px;
+            background: rgba(74, 158, 255, 0.8);
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            cursor: grab;
+            transition: background 0.2s;
+        }
+
+        #joystick-stick:active {
+            cursor: grabbing;
+            background: rgba(74, 158, 255, 1);
+        }
+
+        /* Altitude joystick */
+        #altitude-container {
+            position: absolute;
+            bottom: 100px;
+            right: 100px;
+            z-index: 1001;
+            display: none;
+        }
+
+        #altitude-container.visible {
+            display: block;
+        }
+
+        #altitude-base {
+            width: 35px;
+            height: 84px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 18px;
+            position: relative;
+            touch-action: none;
+        }
+
+        #altitude-stick {
+            width: 28px;
+            height: 28px;
+            background: rgba(74, 158, 255, 0.8);
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            cursor: grab;
+        }
+
+        .joystick-label {
+            text-align: center;
+            color: white;
+            font-size: 0.7rem;
+            margin-top: 8px;
+            opacity: 0.7;
+        }
+
+        /* Controls panel - collapsible */
+        #controls-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 12px 15px;
+            border-radius: 10px;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+            font-size: 0.8rem;
+            transition: all 0.3s ease;
+            min-width: 160px;
+            user-select: none;
+        }
+
+        #controls-panel.minimized {
+            min-width: auto;
+            padding: 6px 12px;
+        }
+
+        #controls-panel.minimized .controls-content {
+            display: none;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        #controls-panel.minimized .panel-header {
+            margin-bottom: 0;
+            gap: 8px;
+        }
+
+        .panel-header h3 {
+            font-size: 0.9rem;
+            font-weight: 600;
+            opacity: 0.9;
+            margin: 0;
+        }
+
+        .minimize-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            border-radius: 4px;
+            color: white;
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .minimize-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        #controls-panel.minimized .minimize-btn {
+            transform: rotate(180deg);
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+            gap: 10px;
+        }
+
+        .control-keys {
+            display: flex;
+            gap: 3px;
+            min-width: 70px;
+        }
+
+        .key-badge {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 3px 7px;
+            border-radius: 4px;
+            font-family: 'SF Mono', 'Monaco', monospace;
+            font-size: 0.7rem;
+        }
+
+        .control-desc {
+            opacity: 0.75;
+            font-size: 0.75rem;
+        }
+
+        /* Mobile adjustments */
+        @media (max-width: 768px), (max-height: 500px) {
+            #controls-panel {
+                display: none !important;
+            }
+
+            #info-panel {
+                top: 10px;
+                left: 10px;
+                right: 10px;
+                max-width: none;
+                padding: 12px 16px;
+            }
+
+            #info-panel h1 {
+                font-size: 1.1rem;
+            }
+
+            #info-panel p {
+                font-size: 0.8rem;
+            }
+
+            /* Keep nav bar auto-width, just reduce padding */
+            #location-nav {
+                padding: 8px 12px;
+            }
+
+            #current-location {
+                min-width: auto;
+                padding: 0 10px;
+                font-size: 0.85rem;
+            }
+
+            .nav-arrow {
+                width: 32px;
+                height: 32px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <div id="loading">Loading map...</div>
+
+    <!-- Controls panel - collapsible -->
+    <div id="controls-panel">
+        <div class="panel-header">
+            <h3>Controls</h3>
+            <button class="minimize-btn" onclick="this.parentElement.parentElement.classList.toggle('minimized')">▼</button>
+        </div>
+        <div class="controls-content">
+            <div class="control-row">
+                <div class="control-keys">
+                    <span class="key-badge">W</span>
+                    <span class="key-badge">A</span>
+                    <span class="key-badge">S</span>
+                    <span class="key-badge">D</span>
+                </div>
+                <span class="control-desc">Move</span>
+            </div>
+            <div class="control-row">
+                <div class="control-keys">
+                    <span class="key-badge">Q</span>
+                    <span class="key-badge">E</span>
+                </div>
+                <span class="control-desc">Up / Down</span>
+            </div>
+            <div class="control-row">
+                <div class="control-keys">
+                    <span class="key-badge">Shift</span>
+                </div>
+                <span class="control-desc">Sprint</span>
+            </div>
+            <div class="control-row">
+                <div class="control-keys">
+                    <span class="key-badge">Drag</span>
+                </div>
+                <span class="control-desc">Look around</span>
+            </div>
+            <div class="control-row">
+                <div class="control-keys">
+                    <span class="key-badge">Scroll</span>
+                </div>
+                <span class="control-desc">Zoom</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Virtual joystick (always visible) -->
+    <div id="joystick-container" class="visible">
+        <div id="joystick-base">
+            <div id="joystick-stick"></div>
+        </div>
+        <!-- Speed slider under joystick -->
+        <div id="speed-control">
+            <span class="speed-label">Speed</span>
+            <input type="range" id="speed-slider" min="1" max="4" value="1">
+            <span id="hud-speed">1x</span>
+        </div>
+    </div>
+
+    <!-- Altitude slider - commented out
+    <div id="altitude-container" class="visible">
+        <div id="altitude-base">
+            <div id="altitude-stick"></div>
+        </div>
+        <div class="joystick-label">Alt</div>
+    </div>
+    -->
+
+    <!-- Location nav - single location with arrows -->
+    <div id="location-nav">
+        <button class="nav-arrow" id="nav-prev">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 18l-6-6 6-6"/>
+            </svg>
+        </button>
+        <span id="current-location">Location</span>
+        <button class="nav-arrow" id="nav-next">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18l6-6-6-6"/>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Google Maps API - API key loaded from config -->
+    <script>
+        // Load API key from config module
+        import('./config.js').then(module => {
+            // Store config globally for main.js (Vite doesn't bundle dynamic imports)
+            window.config = module.config;
+            const apiKey = module.config.apiKey;
+
+            // Bootstrap Google Maps
+            (g=>{var h,a,k,p="The Google Maps JavaScript API",c="google",l="importLibrary",q="__ib__",m=document,b=window;b=b[c]||(b[c]={});var d=b.maps||(b.maps={}),r=new Set,e=new URLSearchParams,u=()=>h||(h=new Promise(async(f,...n)=>{await (a=m.createElement("script"));e.set("libraries",[...r]);for(k in g)e.set(k.replace(/[A-Z]/g,t=>"_"+t[0].toLowerCase()),g[k]);e.set("callback",c+".maps."+q);a.src=`https://maps.${c}apis.com/maps/api/js?`+e;d[q]=f;a.onerror=()=>h=n[Error(p+" could not load.")];a.nonce=m.querySelector("script[nonce]")?.nonce||"";m.head.append(a)}));d[l]?console.warn(p+" only loads once."):d[l]=(f,...n)=>r.add(f)&&u().then(()=>d[l](f,...n))})({
+                key: apiKey,
+                v: "alpha"
+            });
+
+            // Initialize app after Maps API loads
+            import('./main.js').then(module => {
+                window.initGoogleExplorer();
+            });
+        });
+    </script>
+</body>
+</html>
