@@ -4,7 +4,7 @@
  * Drone-like aerial exploration using Google Maps 3D tiles.
  * Interactive markers link to external URLs.
  *
- * https://github.com/YOUR_USERNAME/google-3d-explorer
+ * https://github.com/terminusfilms/google-3d-explorer
  */
 
 // Config is passed via window.config from index.html (required for Vite dynamic imports)
