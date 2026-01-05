@@ -2,7 +2,7 @@
 
 Drone-like flight controls for Google Maps 3D Photorealistic tiles with interactive markers.
 
-![Screenshot placeholder](screenshot.png)
+**[Live Demo →](https://atlantaspacemachine.com)** *(Fly over Atlanta, click markers to explore ground-level 3DGS scenes)*
 
 ## Features
 
